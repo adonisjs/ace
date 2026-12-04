@@ -243,6 +243,24 @@ export class BaseCommand extends Macroable {
       options
     )
 
+    /**
+     * Drop global aliases claimed by the command so the parser does not
+     * treat two flags with a shared alias as the same flag.
+     */
+    const commandAliases = new Set(this.flags.flatMap((flag) => flag.alias ?? []))
+    for (const [name, alias] of Object.entries(flagsParserOptions.alias)) {
+      const aliases = Array.isArray(alias) ? alias : [alias]
+      const remaining = aliases.filter((value) => !commandAliases.has(value))
+      if (remaining.length === aliases.length) {
+        continue
+      }
+      if (remaining.length === 0) {
+        delete flagsParserOptions.alias[name]
+      } else {
+        flagsParserOptions.alias[name] = remaining
+      }
+    }
+
     this.flags.forEach((flag) => {
       flagsParserOptions.all.push(flag.flagName)
 
