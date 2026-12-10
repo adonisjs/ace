@@ -86,7 +86,7 @@ export class Parser {
       }
     }
 
-    return yargsParser(argv, {
+    const { argv: parsed, error } = yargsParser.detailed(argv, {
       ...this.#options.flagsParserOptions,
       /**
        * Array flags hold strings. Listing them as strings as well stops
@@ -96,6 +96,18 @@ export class Parser {
       coerce: scalarCoerce,
       configuration: yarsConfig,
     })
+
+    /**
+     * yargs catches the errors raised by the coerce functions (the flag's
+     * "parse" method) and only reports them in the detailed output.
+     * Re-throw them, just like the errors raised by the "parse" method
+     * of arguments.
+     */
+    if (error) {
+      throw error
+    }
+
+    return parsed
   }
 
   /**

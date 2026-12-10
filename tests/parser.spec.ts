@@ -351,6 +351,47 @@ test.group('Parser | flags', () => {
     })
   })
 
+  test('raise errors thrown by the parse method', ({ assert }) => {
+    class Deploy extends BaseCommand {}
+    Deploy.defineFlag('environment', {
+      type: 'string',
+      parse(value) {
+        if (value !== 'production') {
+          throw new Error(`Invalid environment "${value}"`)
+        }
+        return value
+      },
+    })
+    Deploy.defineFlag('replicas', {
+      type: 'number',
+      parse(value) {
+        if (value > 3) {
+          throw new Error('Cannot run more than 3 replicas')
+        }
+        return value
+      },
+    })
+    Deploy.defineFlag('regions', {
+      type: 'array',
+      parse(values) {
+        if (values.includes('mars')) {
+          throw new Error('Unknown region "mars"')
+        }
+        return values
+      },
+    })
+
+    const parser = new Parser(Deploy.getParserOptions())
+    assert.throws(() => parser.parse('--environment=staging'), 'Invalid environment "staging"')
+    assert.throws(() => parser.parse('--replicas=5'), 'Cannot run more than 3 replicas')
+    assert.throws(() => parser.parse('--regions=eu --regions=mars'), 'Unknown region "mars"')
+    assert.deepEqual(parser.parse('--environment=production --replicas=2 --regions=eu').flags, {
+      environment: 'production',
+      replicas: 2,
+      regions: ['eu'],
+    })
+  })
+
   test('detect unknown flags', ({ assert }) => {
     class MakeModel extends BaseCommand {}
     MakeModel.defineFlag('connection', { type: 'string' })

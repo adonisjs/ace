@@ -84,6 +84,32 @@ test.group('Kernel | exec', () => {
     )
   })
 
+  test('report error when the flag parse method fails', async ({ assert }) => {
+    const kernel = Kernel.create()
+
+    class Deploy extends BaseCommand {
+      static commandName = 'deploy'
+      async run() {
+        return 'executed'
+      }
+    }
+    Deploy.defineFlag('environment', {
+      type: 'string',
+      parse(value) {
+        if (value !== 'production') {
+          throw new Error(`Invalid environment "${value}"`)
+        }
+        return value
+      },
+    })
+
+    kernel.addLoader(new ListLoader([Deploy]))
+    await assert.rejects(
+      () => kernel.exec('deploy', ['--environment=staging']),
+      'Invalid environment "staging"'
+    )
+  })
+
   test('report error when unable to find command', async ({ assert }) => {
     const kernel = Kernel.create()
 
