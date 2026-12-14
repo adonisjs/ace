@@ -417,12 +417,9 @@ export class Kernel<Command extends AbstractBaseCommand> {
       }
 
       /**
-       * Validate the parsed output
-       */
-      Command.validate(parsed)
-
-      /**
-       * Return early if a flag listener shortcircuits
+       * Return early if a flag listener shortcircuits. The command
+       * is not validated, since a listener like "--help" must
+       * work without the required arguments and flags.
        */
       if (shortcircuit) {
         debug('short circuiting from flag listener')
@@ -430,6 +427,11 @@ export class Kernel<Command extends AbstractBaseCommand> {
         this.#state = 'completed'
         return
       }
+
+      /**
+       * Validate the parsed output
+       */
+      Command.validate(parsed)
 
       /**
        * Keep a note of the main command
