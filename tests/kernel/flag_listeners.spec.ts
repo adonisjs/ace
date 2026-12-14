@@ -8,6 +8,7 @@
  */
 
 import { test } from '@japa/runner'
+import { cliui } from '@poppinss/cliui'
 import { type Prompt } from '@poppinss/prompts'
 import { Kernel } from '../../src/kernel.ts'
 import { BaseCommand } from '../../src/commands/base.ts'
@@ -152,5 +153,192 @@ test.group('Kernel | handle', (group) => {
     assert.equal(kernel.getState(), 'completed')
     assert.equal(kernel.exitCode, 0)
     assert.deepEqual(stack, [])
+  })
+})
+
+test.group('Kernel | flag listeners | shortcircuit', (group) => {
+  group.each.teardown(() => {
+    process.exitCode = undefined
+  })
+
+  test('skip command validation when a required flag is missing', async ({ assert }) => {
+    const kernel = Kernel.create()
+    kernel.ui = cliui({ mode: 'raw' })
+    const stack: string[] = []
+
+    class Deploy extends BaseCommand {
+      static commandName = 'deploy'
+      async run() {
+        stack.push('run')
+      }
+    }
+    Deploy.defineFlag('target', { type: 'string', required: true })
+
+    kernel.addLoader(new ListLoader([Deploy]))
+    kernel.defineFlag('help', { type: 'boolean' })
+    kernel.on('help', ($Command, $kernel) => {
+      stack.push(`help ${$Command.commandName}`)
+      return $kernel.shortcircuit()
+    })
+
+    await kernel.handle(['deploy', '--help'])
+
+    assert.equal(kernel.getState(), 'completed')
+    assert.equal(kernel.exitCode, 0)
+    assert.isUndefined(kernel.getMainCommand())
+    assert.deepEqual(stack, ['help deploy'])
+    assert.deepEqual(kernel.ui.logger.getRenderer().getLogs(), [])
+  })
+
+  test('skip command validation when a required argument is missing', async ({ assert }) => {
+    const kernel = Kernel.create()
+    kernel.ui = cliui({ mode: 'raw' })
+    const stack: string[] = []
+
+    class Deploy extends BaseCommand {
+      static commandName = 'deploy'
+      async run() {
+        stack.push('run')
+      }
+    }
+    Deploy.defineArgument('target', { type: 'string' })
+
+    kernel.addLoader(new ListLoader([Deploy]))
+    kernel.defineFlag('help', { type: 'boolean' })
+    kernel.on('help', ($Command, $kernel) => {
+      stack.push(`help ${$Command.commandName}`)
+      return $kernel.shortcircuit()
+    })
+
+    await kernel.handle(['deploy', '--help'])
+
+    assert.equal(kernel.getState(), 'completed')
+    assert.equal(kernel.exitCode, 0)
+    assert.isUndefined(kernel.getMainCommand())
+    assert.deepEqual(stack, ['help deploy'])
+    assert.deepEqual(kernel.ui.logger.getRenderer().getLogs(), [])
+  })
+
+  test('skip command validation when the listener prepends the command name to args', async ({
+    assert,
+  }) => {
+    const kernel = Kernel.create()
+    kernel.ui = cliui({ mode: 'raw' })
+    const stack: string[] = []
+
+    class Deploy extends BaseCommand {
+      static commandName = 'deploy'
+      async run() {
+        stack.push('run')
+      }
+    }
+    Deploy.defineArgument('target', { type: 'string' })
+    Deploy.defineArgument('region', { type: 'string' })
+
+    kernel.addLoader(new ListLoader([Deploy]))
+    kernel.defineFlag('help', { type: 'boolean' })
+    kernel.on('help', ($Command, $kernel, parsed) => {
+      parsed.args.unshift($Command.commandName)
+      stack.push(`help ${parsed.args[0]}`)
+      return $kernel.shortcircuit()
+    })
+
+    await kernel.handle(['deploy', '--help'])
+
+    assert.equal(kernel.getState(), 'completed')
+    assert.equal(kernel.exitCode, 0)
+    assert.isUndefined(kernel.getMainCommand())
+    assert.deepEqual(stack, ['help deploy'])
+    assert.deepEqual(kernel.ui.logger.getRenderer().getLogs(), [])
+  })
+
+  test('preserve the exit code set by the listener', async ({ assert }) => {
+    const kernel = Kernel.create()
+    kernel.ui = cliui({ mode: 'raw' })
+    const stack: string[] = []
+
+    class Deploy extends BaseCommand {
+      static commandName = 'deploy'
+      async run() {
+        stack.push('run')
+      }
+    }
+    Deploy.defineFlag('target', { type: 'string', required: true })
+
+    kernel.addLoader(new ListLoader([Deploy]))
+    kernel.defineFlag('help', { type: 'boolean' })
+    kernel.on('help', (_, $kernel) => {
+      $kernel.exitCode = 2
+      return $kernel.shortcircuit()
+    })
+
+    await kernel.handle(['deploy', '--help'])
+
+    assert.equal(kernel.getState(), 'completed')
+    assert.equal(kernel.exitCode, 2)
+    assert.deepEqual(stack, [])
+    assert.deepEqual(kernel.ui.logger.getRenderer().getLogs(), [])
+  })
+
+  test('validate the command when the listener does not shortcircuit', async ({ assert }) => {
+    const kernel = Kernel.create()
+    kernel.ui = cliui({ mode: 'raw' })
+    const stack: string[] = []
+
+    class Deploy extends BaseCommand {
+      static commandName = 'deploy'
+      async run() {
+        stack.push('run')
+      }
+    }
+    Deploy.defineArgument('target', { type: 'string' })
+    Deploy.defineFlag('region', { type: 'string', required: true })
+
+    kernel.addLoader(new ListLoader([Deploy]))
+    kernel.defineFlag('verbose', { type: 'boolean' })
+    kernel.on('verbose', () => {
+      stack.push('verbose')
+    })
+
+    await kernel.handle(['deploy', '--verbose'])
+
+    assert.equal(kernel.getState(), 'completed')
+    assert.equal(kernel.exitCode, 1)
+    assert.deepEqual(stack, ['verbose'])
+    assert.deepEqual(kernel.ui.logger.getRenderer().getLogs(), [
+      {
+        message: 'bgRed(white(  ERROR  )) Missing required argument "target"',
+        stream: 'stderr',
+      },
+    ])
+  })
+
+  test('validate the command when a flag has no listener', async ({ assert }) => {
+    const kernel = Kernel.create()
+    kernel.ui = cliui({ mode: 'raw' })
+    const stack: string[] = []
+
+    class Deploy extends BaseCommand {
+      static commandName = 'deploy'
+      async run() {
+        stack.push('run')
+      }
+    }
+    Deploy.defineFlag('target', { type: 'string', required: true })
+
+    kernel.addLoader(new ListLoader([Deploy]))
+    kernel.defineFlag('help', { type: 'boolean' })
+
+    await kernel.handle(['deploy', '--help'])
+
+    assert.equal(kernel.getState(), 'completed')
+    assert.equal(kernel.exitCode, 1)
+    assert.deepEqual(stack, [])
+    assert.deepEqual(kernel.ui.logger.getRenderer().getLogs(), [
+      {
+        message: 'bgRed(white(  ERROR  )) Missing required option "target"',
+        stream: 'stderr',
+      },
+    ])
   })
 })
