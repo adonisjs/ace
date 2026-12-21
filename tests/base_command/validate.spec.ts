@@ -111,6 +111,24 @@ test.group('Base command | validate args', () => {
 
     assert.doesNotThrows(() => MakeModel.validate(output))
   })
+
+  test('work fine when the parse method returns a non-string value', ({ assert }) => {
+    class MakeModel extends BaseCommand {
+      static commandName: string = 'migrate'
+      static description: string = 'Migrate db'
+    }
+
+    MakeModel.defineArgument('endpoint', {
+      type: 'string',
+      parse(value) {
+        return new URL(value)
+      },
+    })
+    const output = new Parser(MakeModel.getParserOptions()).parse(['https://example.com'])
+
+    assert.instanceOf(output.args[0], URL)
+    assert.doesNotThrows(() => MakeModel.validate(output))
+  })
 })
 
 test.group('Base command | validate unknown flags', () => {
@@ -261,6 +279,40 @@ test.group('Base command | validate string flag', () => {
     const output = new Parser(MakeModel.getParserOptions()).parse('')
 
     assert.throws(() => MakeModel.validate(output), 'Missing required option "connection"')
+  })
+
+  test('work fine when the parse method returns a non-string value', ({ assert }) => {
+    class MakeModel extends BaseCommand {
+      static commandName: string = 'migrate'
+      static description: string = 'Migrate db'
+    }
+
+    MakeModel.defineFlag('endpoint', {
+      type: 'string',
+      parse(value) {
+        return new URL(value)
+      },
+    })
+    MakeModel.defineFlag('timeout', {
+      type: 'string',
+      parse(value) {
+        return Number.parseInt(value) * 1000
+      },
+    })
+    MakeModel.defineFlag('connection', {
+      type: 'string',
+      parse(value) {
+        return value || null
+      },
+    })
+    const output = new Parser(MakeModel.getParserOptions()).parse(
+      '--endpoint=https://example.com --timeout=5s --connection'
+    )
+
+    assert.instanceOf(output.flags.endpoint, URL)
+    assert.equal(output.flags.timeout, 5000)
+    assert.isNull(output.flags.connection)
+    assert.doesNotThrows(() => MakeModel.validate(output))
   })
 })
 
@@ -453,6 +505,24 @@ test.group('Base command | validate array flag', () => {
     MakeModel.defineFlag('connections', { type: 'array', required: false, allowEmptyValue: true })
     const output = new Parser(MakeModel.getParserOptions()).parse('--connections --connections')
 
+    assert.doesNotThrows(() => MakeModel.validate(output))
+  })
+
+  test('work fine when the parse method returns a non-array value', ({ assert }) => {
+    class MakeModel extends BaseCommand {
+      static commandName: string = 'migrate'
+      static description: string = 'Migrate db'
+    }
+
+    MakeModel.defineFlag('connections', {
+      type: 'array',
+      parse(values) {
+        return new Set(values)
+      },
+    })
+    const output = new Parser(MakeModel.getParserOptions()).parse('--connections=pg')
+
+    assert.deepEqual(output.flags.connections, new Set(['pg']))
     assert.doesNotThrows(() => MakeModel.validate(output))
   })
 })

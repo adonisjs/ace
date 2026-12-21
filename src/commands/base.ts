@@ -32,6 +32,14 @@ import type {
 } from '../types.ts'
 
 /**
+ * Checks if a value is an empty string or an empty array. Other values,
+ * like a number or an object returned by a "parse" method, are not empty.
+ */
+function isEmptyValue(value: unknown) {
+  return value === '' || (Array.isArray(value) && value.length === 0)
+}
+
+/**
  * The base command sets the foundation for defining ace commands.
  * Every command should inherit from the base command.
  *
@@ -360,7 +368,7 @@ export class BaseCommand extends Macroable {
         throw new errors.E_MISSING_ARG([arg.name])
       }
 
-      if (hasDefinedArgument && !arg.allowEmptyValue && (value === '' || !value.length)) {
+      if (hasDefinedArgument && !arg.allowEmptyValue && isEmptyValue(value)) {
         if (debug.enabled) {
           debug('disallowing empty value "%s" for arg: "%s"', value, arg.name)
         }
@@ -436,7 +444,7 @@ export class BaseCommand extends Macroable {
            * In case of string, flag with no value receives an empty string
            * In case of array, flag with no value receives an empty array
            */
-          if (hasMentionedFlag && !flag.allowEmptyValue && (value === '' || !value.length)) {
+          if (hasMentionedFlag && !flag.allowEmptyValue && isEmptyValue(value)) {
             if (debug.enabled) {
               debug('disallowing empty value "%s" for flag: "%s"', value, flag.name)
             }
